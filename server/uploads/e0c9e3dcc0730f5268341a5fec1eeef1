@@ -1,0 +1,171 @@
+Slide 1: Title Slide
+
+Farmers Market Price Prediction Using Machine Learning
+Author: Your Name
+Department of Data Science & AI
+Institution: Your College Name
+Guide: Guide Name
+
+Slide 2: Introduction
+
+Agriculture is highly affected by unpredictable market price fluctuations.
+
+Farmers lack access to reliable, timely price forecasting tools.
+
+Machine Learning can help predict future prices based on historical data.
+
+The project aims to support farmers in making informed selling decisions.
+
+Slide 3: Problem Statement
+
+Crop prices vary daily due to supply, demand, and seasonal factors.
+
+Farmers rely on middlemen and do not get transparent price insights.
+
+No accessible digital tool exists for accurate price forecasting.
+
+Need for a data-driven, easy-to-use prediction system.
+
+Slide 4: Motivation
+
+Agriculture is India’s economic backbone.
+
+Price prediction helps farmers manage storage, marketing, and selling time.
+
+Reduces financial risk and dependency on middlemen.
+
+Supports government initiatives like Digital Agriculture and e-NAM.
+
+Slide 5: Objectives
+
+Develop a model to predict future modal prices of crops.
+
+Analyze mandi (market) data for trends and seasonal behavior.
+
+Build a machine learning pipeline for accurate forecasting.
+
+Provide insights that improve farmer decision-making and income stability.
+
+Slide 6: Dataset Overview
+
+Source: Government Agricultural Marketing Portals / Kaggle.
+
+Data Fields: Crop Name, Market, Date, Minimum Price, Maximum Price, Modal Price, Arrival Quantity.
+
+Data Span: Multiple months/years.
+
+Covers multiple crops and regional markets.
+
+Slide 7: Data Preprocessing
+
+Removal of missing values and duplicates.
+
+Handling outliers in price and arrival quantity.
+
+Converting date into month, season, week-of-year.
+
+Label encoding for crop names and markets.
+
+Scaling numerical fields for ML model performance.
+
+Slide 8: Exploratory Data Analysis (EDA)
+
+Seasonal patterns identified for major crops.
+
+High arrival quantity → decrease in price trend observed.
+
+Detected volatility in crops like onion and tomato.
+
+Visualizations: Line charts, heatmaps, distribution plots for price behavior.
+
+Slide 9: Machine Learning Models Implemented
+
+Linear Regression: Baseline model.
+
+Random Forest Regressor: Handles non-linear relationships.
+
+XGBoost Regressor: High accuracy for complex price patterns.
+
+(Optional) LSTM: For time-series deep learning future implementation.
+
+Slide 10: Model Pipeline / Architecture
+
+Workflow:
+
+Data Collection
+
+Preprocessing & Cleaning
+
+Feature Engineering
+
+Train-Test Split
+
+Model Training
+
+Price Prediction
+
+Evaluation
+
+Tools: Python, Pandas, NumPy, Scikit-Learn, XGBoost.
+
+Slide 11: Evaluation Metrics
+
+Mean Absolute Error (MAE)
+
+Mean Squared Error (MSE)
+
+Root Mean Squared Error (RMSE)
+
+R² Score
+
+Example Results:
+
+Random Forest: Best overall stability and low RMSE.
+
+XGBoost: Highest accuracy for highly fluctuating prices.
+
+Slide 12: Results & Insights
+
+Predicted prices closely matched actual historical prices.
+
+Ensemble models outperformed linear models.
+
+Strong seasonal and regional variations identified.
+
+The system can be extended for daily prediction updates.
+
+Slide 13: System Interface (Optional)
+
+User selects Crop + Market location.
+
+System generates predicted price for upcoming days.
+
+Simple, farmer-friendly dashboard design.
+
+Features include trend visualization and market comparison.
+
+Slide 14: Conclusion
+
+Machine Learning successfully improves agricultural price forecasting.
+
+Farmers can take better decisions regarding selling and storage.
+
+The project enhances transparency and reduces dependency on middlemen.
+
+Provides a foundation for scalable digital agriculture solutions.
+
+Slide 15: Future Scope
+
+Integration with real-time mandi APIs.
+
+Adding weather, soil, and rainfall data for higher accuracy.
+
+Deployment as a multilingual mobile app.
+
+Deep learning-based forecasting (LSTM/Transformers).
+
+Suggesting optimal selling time automatically.
+
+Slide 16: Thank You
+
+Thank You

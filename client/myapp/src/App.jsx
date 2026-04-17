@@ -1,0 +1,565 @@
+import { useState, useRef, useEffect } from "react";
+import axios from "axios";
+
+// ─── CONFIG ───────────────────────────────────────────────────────────────────
+const API = "http://localhost:5000";
+
+// ─── ICONS (inline SVG) ───────────────────────────────────────────────────────
+const Icon = {
+  Send: () => (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+      <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+    </svg>
+  ),
+  PDF: () => (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
+      <line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>
+    </svg>
+  ),
+  Image: () => (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/>
+      <polyline points="21 15 16 10 5 21"/>
+    </svg>
+  ),
+  YouTube: () => (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M22.54 6.42a2.78 2.78 0 0 0-1.95-1.96C18.88 4 12 4 12 4s-6.88 0-8.59.46A2.78 2.78 0 0 0 1.46 6.42 29 29 0 0 0 1 12a29 29 0 0 0 .46 5.58 2.78 2.78 0 0 0 1.95 1.95C5.12 20 12 20 12 20s6.88 0 8.59-.47a2.78 2.78 0 0 0 1.95-1.95A29 29 0 0 0 23 12a29 29 0 0 0-.46-5.58z"/>
+      <polygon points="9.75 15.02 15.5 12 9.75 8.98 9.75 15.02"/>
+    </svg>
+  ),
+  Bot: () => (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/>
+      <path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/>
+    </svg>
+  ),
+  User: () => (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+    </svg>
+  ),
+  Spinner: () => (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+      <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83">
+        <animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.8s" repeatCount="indefinite"/>
+      </path>
+    </svg>
+  ),
+};
+
+// ─── TOAST ────────────────────────────────────────────────────────────────────
+function Toast({ toasts }) {
+  return (
+    <div style={s.toastContainer}>
+      {toasts.map(t => (
+        <div key={t.id} style={{ ...s.toast, ...s[`toast_${t.type}`] }}>
+          {t.type === "success" ? "✅" : t.type === "error" ? "❌" : "⏳"} {t.msg}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ─── UPLOAD BUTTON ────────────────────────────────────────────────────────────
+function UploadBtn({ icon, label, accept, onChange, active, color }) {
+  const ref = useRef();
+  return (
+    <>
+      <input
+        ref={ref}
+        type="file"
+        accept={accept}
+        style={{ display: "none" }}
+        onChange={onChange}
+      />
+      <button
+        onClick={() => ref.current.click()}
+        style={{
+          ...s.uploadBtn,
+          background: active ? color : "rgba(255,255,255,0.07)",
+          borderColor: active ? color : "rgba(255,255,255,0.12)",
+          color: active ? "#fff" : "rgba(255,255,255,0.7)",
+          boxShadow: active ? `0 0 16px ${color}55` : "none",
+        }}
+        title={label}
+      >
+        {icon} <span style={{ fontSize: "12px", marginLeft: "6px" }}>{label}</span>
+      </button>
+    </>
+  );
+}
+
+// ─── MESSAGE BUBBLE ───────────────────────────────────────────────────────────
+function Bubble({ msg }) {
+  const isUser = msg.sender === "user";
+  const isSystem = msg.sender === "system";
+
+  if (isSystem) {
+    return (
+      <div style={s.systemMsg}>
+        <span style={s.systemDot} />
+        {msg.text}
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ ...s.bubbleRow, justifyContent: isUser ? "flex-end" : "flex-start" }}>
+      {!isUser && (
+        <div style={{ ...s.avatar, background: "linear-gradient(135deg,#6366f1,#8b5cf6)" }}>
+          <Icon.Bot />
+        </div>
+      )}
+      <div style={{ ...s.bubble, ...(isUser ? s.bubbleUser : s.bubbleBot) }}>
+        <span style={s.bubbleText}>{msg.text}</span>
+        <span style={s.bubbleTime}>{msg.time}</span>
+      </div>
+      {isUser && (
+        <div style={{ ...s.avatar, background: "linear-gradient(135deg,#10b981,#059669)" }}>
+          <Icon.User />
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── APP ──────────────────────────────────────────────────────────────────────
+export default function App() {
+  const [message, setMessage] = useState("");
+  const [chat, setChat] = useState([
+    {
+      sender: "bot",
+      text: "👋 Hello! I'm your RAG AI Assistant. Upload a PDF, image, or YouTube link — then ask me anything about it.",
+      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    }
+  ]);
+  const [youtubeUrl, setYoutubeUrl] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [pdfUploaded, setPdfUploaded] = useState(false);
+  const [imgUploaded, setImgUploaded] = useState(false);
+  const [ytProcessed, setYtProcessed] = useState(false);
+  const [toasts, setToasts] = useState([]);
+  const [ytLoading, setYtLoading] = useState(false);
+
+  const chatEndRef = useRef(null);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [chat, loading]);
+
+  function now() {
+    return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function addToast(msg, type = "info", duration = 3500) {
+    const id = Date.now();
+    setToasts(p => [...p, { id, msg, type }]);
+    setTimeout(() => setToasts(p => p.filter(t => t.id !== id)), duration);
+  }
+
+  function addMsg(sender, text) {
+    setChat(p => [...p, { sender, text, time: now() }]);
+  }
+
+  // ─── SEND CHAT ─────────────────────────────────────────────────────────────
+  const sendMessage = async () => {
+    const q = message.trim();
+    if (!q || loading) return;
+
+    addMsg("user", q);
+    setMessage("");
+    setLoading(true);
+
+    try {
+      const res = await axios.post(`${API}/chat`, { message: q }, { timeout: 90000 });
+      addMsg("bot", res.data.answer || "No answer returned.");
+    } catch (err) {
+      const data = err.response?.data;
+      let detail = "Server error. Is the backend running?";
+      if (typeof data === "string") detail = data;
+      else if (typeof data?.error === "string") detail = data.error;
+      else if (typeof data?.detail === "string") detail = data.detail;
+      else if (typeof data?.detail?.error === "string") detail = data.detail.error;
+      else if (err.message) detail = err.message;
+      addMsg("bot", `⚠️ ${detail}`);
+    }
+     finally {
+      setLoading(false);
+      inputRef.current?.focus();
+    }
+  };
+
+  // ─── PDF UPLOAD ────────────────────────────────────────────────────────────
+  const handlePDF = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+
+    addMsg("system", `📄 Uploading "${file.name}"…`);
+    addToast(`Uploading ${file.name}`, "info");
+
+    const form = new FormData();
+    form.append("file", file);
+
+    try {
+      const res = await axios.post(`${API}/upload-pdf`, form, { timeout: 120000 });
+      const { pages, chunks } = res.data;
+      addMsg("system", `✅ PDF ready — ${pages} pages, ${chunks} chunks indexed.`);
+      addToast("PDF uploaded!", "success");
+      setPdfUploaded(true);
+    } catch (err) {
+      const msg = err.response?.data?.detail?.error || err.response?.data?.error || err.message;
+      addMsg("system", `❌ PDF failed: ${msg}`);
+      addToast(`PDF error: ${msg}`, "error");
+    }
+  };
+
+  // ─── IMAGE UPLOAD ──────────────────────────────────────────────────────────
+  const handleImage = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+
+    addMsg("system", `🖼 Processing "${file.name}"…`);
+    addToast("Extracting text from image…", "info");
+
+    const form = new FormData();
+    form.append("file", file);
+
+    try {
+      const res = await axios.post(`${API}/upload-image`, form, { timeout: 60000 });
+      const { characters_extracted } = res.data;
+      addMsg("system", `✅ Image text extracted — ${characters_extracted} characters indexed.`);
+      addToast("Image processed!", "success");
+      setImgUploaded(true);
+    } catch (err) {
+      const msg = err.response?.data?.detail?.error || err.response?.data?.error || err.message;
+      addMsg("system", `❌ Image failed: ${msg}`);
+      addToast(`Image error: ${msg}`, "error");
+    }
+  };
+
+  // ─── YOUTUBE ───────────────────────────────────────────────────────────────
+  const handleYoutube = async () => {
+    const url = youtubeUrl.trim();
+    if (!url) return;
+
+    addMsg("system", `🎥 Transcribing YouTube video… (this may take a few minutes)`);
+    addToast("Downloading & transcribing video…", "info", 8000);
+    setYtLoading(true);
+
+    try {
+      const res = await axios.post(`${API}/youtube`, { url }, { timeout: 360000 });
+      const { title, duration_seconds, characters_transcribed } = res.data;
+      const mins = Math.round(duration_seconds / 60);
+      addMsg("system", `✅ "${title}" — ${mins} min video, ${characters_transcribed} chars indexed.`);
+      addToast("YouTube processed!", "success");
+      setYtProcessed(true);
+      setYoutubeUrl("");
+    } catch (err) {
+      const msg = err.response?.data?.detail?.error || err.response?.data?.error || err.message;
+      addMsg("system", `❌ YouTube failed: ${msg}`);
+      addToast(`YouTube error: ${msg}`, "error");
+    } finally {
+      setYtLoading(false);
+    }
+  };
+
+  const handleKey = (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  };
+
+  const dataLoaded = pdfUploaded || imgUploaded || ytProcessed;
+
+  return (
+    <div style={s.page}>
+      <Toast toasts={toasts} />
+
+      {/* ── SIDEBAR ── */}
+      <aside style={s.sidebar}>
+        <div style={s.logo}>
+          <span style={s.logoIcon}>⚡</span>
+          <span style={s.logoText}>RAG<br/><span style={s.logoSub}>AI Assistant</span></span>
+        </div>
+
+        <p style={s.sideLabel}>UPLOAD SOURCES</p>
+
+        <UploadBtn
+          icon={<Icon.PDF />}
+          label={pdfUploaded ? "PDF ✓" : "Upload PDF"}
+          accept=".pdf"
+          onChange={handlePDF}
+          active={pdfUploaded}
+          color="#f43f5e"
+        />
+        <UploadBtn
+          icon={<Icon.Image />}
+          label={imgUploaded ? "Image ✓" : "Upload Image"}
+          accept="image/*"
+          onChange={handleImage}
+          active={imgUploaded}
+          color="#f59e0b"
+        />
+
+        <p style={s.sideLabel}>YOUTUBE</p>
+        <div style={s.ytBox}>
+          <input
+            style={s.ytInput}
+            placeholder="Paste YouTube URL…"
+            value={youtubeUrl}
+            onChange={e => setYoutubeUrl(e.target.value)}
+            onKeyDown={e => e.key === "Enter" && handleYoutube()}
+          />
+          <button
+            style={{
+              ...s.ytBtn,
+              opacity: ytLoading || !youtubeUrl.trim() ? 0.5 : 1,
+              cursor: ytLoading || !youtubeUrl.trim() ? "not-allowed" : "pointer",
+            }}
+            onClick={handleYoutube}
+            disabled={ytLoading || !youtubeUrl.trim()}
+          >
+            {ytLoading ? <Icon.Spinner /> : <Icon.YouTube />}
+            <span>{ytLoading ? "Processing…" : ytProcessed ? "Done ✓" : "Process"}</span>
+          </button>
+        </div>
+
+        <div style={s.statusCard}>
+          <p style={s.statusTitle}>Knowledge Base</p>
+          <div style={s.statusRow}>
+            <span style={{ ...s.statusDot, background: pdfUploaded ? "#10b981" : "#374151" }} />
+            <span style={s.statusLabel}>PDF</span>
+          </div>
+          <div style={s.statusRow}>
+            <span style={{ ...s.statusDot, background: imgUploaded ? "#f59e0b" : "#374151" }} />
+            <span style={s.statusLabel}>Image OCR</span>
+          </div>
+          <div style={s.statusRow}>
+            <span style={{ ...s.statusDot, background: ytProcessed ? "#ef4444" : "#374151" }} />
+            <span style={s.statusLabel}>YouTube</span>
+          </div>
+        </div>
+      </aside>
+
+      {/* ── MAIN ── */}
+      <main style={s.main}>
+        <header style={s.header}>
+          <span style={s.headerTitle}>Chat</span>
+          <span style={{
+            ...s.headerBadge,
+            background: dataLoaded ? "#10b98120" : "#37415150",
+            color: dataLoaded ? "#10b981" : "#6b7280",
+            borderColor: dataLoaded ? "#10b98140" : "#37415180",
+          }}>
+            {dataLoaded ? "● Ready" : "○ No data"}
+          </span>
+        </header>
+
+        {/* ── MESSAGES ── */}
+        <div style={s.chatScroll}>
+          {chat.map((msg, i) => <Bubble key={i} msg={msg} />)}
+
+          {loading && (
+            <div style={{ ...s.bubbleRow, justifyContent: "flex-start" }}>
+              <div style={{ ...s.avatar, background: "linear-gradient(135deg,#6366f1,#8b5cf6)" }}>
+                <Icon.Bot />
+              </div>
+              <div style={{ ...s.bubble, ...s.bubbleBot }}>
+                <span style={s.typing}>
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div ref={chatEndRef} />
+        </div>
+
+        {/* ── INPUT ── */}
+        <div style={s.inputArea}>
+          {!dataLoaded && (
+            <div style={s.hint}>
+              ☝️ Upload a PDF, image, or YouTube link first to enable Q&A
+            </div>
+          )}
+          <div style={s.inputRow}>
+            <textarea
+              ref={inputRef}
+              style={s.textarea}
+              rows={1}
+              placeholder={dataLoaded ? "Ask anything about your documents…" : "Upload data to start chatting…"}
+              value={message}
+              onChange={e => setMessage(e.target.value)}
+              onKeyDown={handleKey}
+            />
+            <button
+              style={{
+                ...s.sendBtn,
+                opacity: !message.trim() || loading ? 0.45 : 1,
+                cursor: !message.trim() || loading ? "not-allowed" : "pointer",
+              }}
+              onClick={sendMessage}
+              disabled={!message.trim() || loading}
+            >
+              {loading ? <Icon.Spinner /> : <Icon.Send />}
+            </button>
+          </div>
+          <p style={s.footer}>
+            Press <kbd style={s.kbd}>Enter</kbd> to send · <kbd style={s.kbd}>Shift+Enter</kbd> for newline
+          </p>
+        </div>
+      </main>
+
+      <style>{css}</style>
+    </div>
+  );
+}
+
+// ─── STYLES ───────────────────────────────────────────────────────────────────
+const s = {
+  page: {
+    display: "flex",
+    height: "100vh",
+    background: "#0d0f14",
+    fontFamily: "'IBM Plex Mono', 'Fira Code', monospace",
+    color: "#e2e8f0",
+    overflow: "hidden",
+  },
+  sidebar: {
+    width: "260px",
+    minWidth: "260px",
+    background: "#111318",
+    borderRight: "1px solid rgba(255,255,255,0.06)",
+    padding: "28px 20px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "10px",
+    overflowY: "auto",
+  },
+  logo: { display: "flex", alignItems: "center", gap: "12px", marginBottom: "24px" },
+  logoIcon: { fontSize: "28px" },
+  logoText: { fontSize: "15px", fontWeight: "700", lineHeight: "1.2", color: "#f1f5f9", letterSpacing: "-0.3px" },
+  logoSub: { fontSize: "11px", fontWeight: "400", color: "#6366f1", letterSpacing: "1px" },
+  sideLabel: { fontSize: "10px", fontWeight: "700", letterSpacing: "1.5px", color: "#475569", margin: "12px 0 4px" },
+  uploadBtn: {
+    display: "flex", alignItems: "center", padding: "10px 14px",
+    border: "1px solid", borderRadius: "8px", cursor: "pointer",
+    fontFamily: "inherit", fontSize: "13px", fontWeight: "500",
+    transition: "all 0.2s", marginBottom: "4px",
+  },
+  ytBox: { display: "flex", flexDirection: "column", gap: "8px" },
+  ytInput: {
+    background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)",
+    borderRadius: "8px", padding: "9px 12px", color: "#e2e8f0",
+    fontSize: "12px", fontFamily: "inherit", outline: "none",
+  },
+  ytBtn: {
+    display: "flex", alignItems: "center", justifyContent: "center", gap: "8px",
+    background: "linear-gradient(135deg,#ef4444,#dc2626)", border: "none",
+    borderRadius: "8px", padding: "9px", color: "#fff",
+    fontFamily: "inherit", fontSize: "12px", fontWeight: "600",
+    cursor: "pointer", transition: "opacity 0.2s",
+  },
+  statusCard: {
+    marginTop: "auto", background: "rgba(255,255,255,0.03)",
+    border: "1px solid rgba(255,255,255,0.06)", borderRadius: "10px", padding: "14px",
+  },
+  statusTitle: { fontSize: "11px", fontWeight: "600", color: "#475569", margin: "0 0 10px", letterSpacing: "0.5px" },
+  statusRow: { display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" },
+  statusDot: { width: "8px", height: "8px", borderRadius: "50%", transition: "background 0.3s" },
+  statusLabel: { fontSize: "12px", color: "#94a3b8" },
+  main: { flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" },
+  header: {
+    padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.06)",
+    display: "flex", alignItems: "center", gap: "12px", background: "#0d0f14",
+  },
+  headerTitle: { fontSize: "15px", fontWeight: "600", color: "#f1f5f9" },
+  headerBadge: {
+    fontSize: "11px", fontWeight: "600", padding: "3px 10px",
+    borderRadius: "20px", border: "1px solid", letterSpacing: "0.3px",
+  },
+  chatScroll: {
+    flex: 1, overflowY: "auto", padding: "20px 24px",
+    display: "flex", flexDirection: "column", gap: "4px",
+  },
+  bubbleRow: { display: "flex", alignItems: "flex-end", gap: "10px", marginBottom: "12px" },
+  avatar: {
+    width: "30px", height: "30px", minWidth: "30px", borderRadius: "8px",
+    display: "flex", alignItems: "center", justifyContent: "center", color: "#fff",
+  },
+  bubble: { maxWidth: "70%", padding: "12px 16px", borderRadius: "14px", lineHeight: "1.6", fontSize: "14px" },
+  bubbleUser: { background: "linear-gradient(135deg,#6366f1,#8b5cf6)", color: "#fff", borderBottomRightRadius: "4px" },
+  bubbleBot: { background: "#1e2130", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.06)", borderBottomLeftRadius: "4px" },
+  bubbleText: { display: "block", whiteSpace: "pre-wrap", wordBreak: "break-word" },
+  bubbleTime: { display: "block", fontSize: "10px", opacity: 0.4, marginTop: "4px" },
+  systemMsg: {
+    display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "#64748b",
+    padding: "6px 12px", margin: "4px 0", background: "rgba(255,255,255,0.02)",
+    borderRadius: "8px", borderLeft: "2px solid #334155",
+  },
+  systemDot: { width: "6px", height: "6px", borderRadius: "50%", background: "#475569", flexShrink: 0 },
+  typing: { display: "flex", gap: "4px", alignItems: "center", padding: "2px 0" },
+  inputArea: { padding: "16px 24px 20px", borderTop: "1px solid rgba(255,255,255,0.06)", background: "#0d0f14" },
+  hint: {
+    fontSize: "12px", color: "#f59e0b", background: "#f59e0b10",
+    border: "1px solid #f59e0b30", borderRadius: "8px", padding: "8px 12px", marginBottom: "10px",
+  },
+  inputRow: { display: "flex", gap: "10px", alignItems: "flex-end" },
+  textarea: {
+    flex: 1, background: "#1e2130", border: "1px solid rgba(255,255,255,0.1)",
+    borderRadius: "12px", padding: "12px 16px", color: "#e2e8f0", fontSize: "14px",
+    fontFamily: "inherit", outline: "none", resize: "none", lineHeight: "1.5",
+    minHeight: "46px", maxHeight: "140px", overflowY: "auto",
+  },
+  sendBtn: {
+    width: "46px", height: "46px", minWidth: "46px",
+    background: "linear-gradient(135deg,#6366f1,#8b5cf6)", border: "none",
+    borderRadius: "12px", color: "#fff", cursor: "pointer",
+    display: "flex", alignItems: "center", justifyContent: "center", transition: "opacity 0.2s",
+  },
+  footer: { fontSize: "11px", color: "#374151", margin: "8px 0 0" },
+  kbd: {
+    background: "#1e2130", border: "1px solid #374151", borderRadius: "4px",
+    padding: "1px 5px", fontSize: "10px", color: "#6b7280", fontFamily: "inherit",
+  },
+  toastContainer: { position: "fixed", top: "20px", right: "20px", zIndex: 1000, display: "flex", flexDirection: "column", gap: "8px" },
+  toast: {
+    padding: "10px 16px", borderRadius: "10px", fontSize: "13px", fontWeight: "500",
+    fontFamily: "'IBM Plex Mono', monospace", boxShadow: "0 4px 20px rgba(0,0,0,0.4)", animation: "slideIn 0.2s ease",
+  },
+  toast_success: { background: "#064e3b", color: "#6ee7b7", border: "1px solid #065f46" },
+  toast_error:   { background: "#450a0a", color: "#fca5a5", border: "1px solid #7f1d1d" },
+  toast_info:    { background: "#1e1b4b", color: "#a5b4fc", border: "1px solid #312e81" },
+};
+
+const css = `
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap');
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0d0f14; }
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #334155; border-radius: 2px; }
+  textarea:focus, input:focus {
+    border-color: rgba(99,102,241,0.5) !important;
+    box-shadow: 0 0 0 3px rgba(99,102,241,0.1);
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(20px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes bounce {
+    0%, 80%, 100% { transform: translateY(0); }
+    40% { transform: translateY(-6px); }
+  }
+  div[style*="typing"] span:nth-child(1) { animation-delay: 0s; width:7px; height:7px; background:#6366f1; border-radius:50%; display:inline-block; animation: bounce 1.2s 0s infinite; }
+  div[style*="typing"] span:nth-child(2) { animation-delay: 0.15s; width:7px; height:7px; background:#6366f1; border-radius:50%; display:inline-block; animation: bounce 1.2s 0.15s infinite; }
+  div[style*="typing"] span:nth-child(3) { animation-delay: 0.3s; width:7px; height:7px; background:#6366f1; border-radius:50%; display:inline-block; animation: bounce 1.2s 0.3s infinite; }
+`;

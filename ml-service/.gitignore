@@ -1,0 +1,7 @@
+venv/
+ml-service/venv/
+__pycache__/
+*.pyc
+.env
+echo ml-service/venv/ >> .gitignore
+echo venv/ >> .gitignore

@@ -1,0 +1,40 @@
+unit: flask-rag-api
+bindings:
+  - type: route-declaration
+    name: "Flask /health, /chat, /upload-pdf, /upload-image, /youtube"
+    source_loc: "ml-service/app.py:97"
+    target: "Flask app"
+    must_appear_in_target: true
+    notes: "All routes are enabled with CORS."
+  - type: filter
+    name: "Flask-CORS"
+    source_loc: "ml-service/app.py:25"
+    target: "Flask app"
+    must_appear_in_target: true
+    notes: "Cross-origin access is enabled globally."
+runtime_config:
+  - key: "GROQ_API_KEY"
+    source_loc: "ml-service/app.py:32"
+    source: env
+    default_value: "none; startup raises ValueError when absent"
+    must_appear_in_target: true
+    notes: "Secret loaded from ml-service/.env or process environment."
+  - key: "GROQ_MODEL"
+    source_loc: "ml-service/app.py:40"
+    source: env
+    default_value: "openai/gpt-oss-20b"
+    must_appear_in_target: true
+    notes: "Groq chat completion model."
+  - key: "HuggingFace embedding model"
+    source_loc: "ml-service/app.py:51"
+    source: code
+    default_value: "all-MiniLM-L6-v2"
+    must_appear_in_target: true
+    notes: "Embedding model loaded at startup."
+  - key: "Whisper model"
+    source_loc: "ml-service/app.py:54"
+    source: code
+    default_value: "base"
+    must_appear_in_target: true
+    notes: "Speech-to-text model loaded at startup."
+

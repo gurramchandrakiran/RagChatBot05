@@ -1,0 +1,58 @@
+unit: flask-rag-api
+side_effects:
+  - source_loc: "ml-service/app.py:69"
+    effect: "Adds documents to the existing FAISS index or creates the initial index."
+    must_preserve: true
+  - source_loc: "ml-service/app.py:71"
+    effect: "Calls Groq chat completion with retrieved context when available."
+    must_preserve: true
+  - source_loc: "ml-service/app.py:147"
+    effect: "Loads PDF pages, splits them into chunks, indexes them, then removes the temporary file."
+    must_preserve: true
+  - source_loc: "ml-service/app.py:181"
+    effect: "Runs OCR, chunks extracted text, indexes it, then removes the temporary file."
+    must_preserve: true
+  - source_loc: "ml-service/app.py:235"
+    effect: "Downloads/transcodes YouTube audio, transcribes it, indexes transcript chunks, and removes audio files."
+    must_preserve: true
+branches:
+  - source_loc: "ml-service/app.py:105"
+    condition: "message is empty"
+    behavior: "Return HTTP 400."
+    must_preserve: true
+  - source_loc: "ml-service/app.py:107"
+    condition: "FAISS index exists"
+    behavior: "Retrieve five similar chunks and include them in the system prompt; otherwise use general assistant prompt."
+    must_preserve: true
+  - source_loc: "ml-service/app.py:143"
+    condition: "filename does not end in .pdf"
+    behavior: "Return HTTP 400."
+    must_preserve: true
+  - source_loc: "ml-service/app.py:220"
+    condition: "YouTube duration is greater than 300 seconds"
+    behavior: "Return HTTP 400 and reject processing."
+    must_preserve: true
+error_paths:
+  - source_loc: "ml-service/app.py:123"
+    trigger: "Groq model/API/key or other chat error"
+    outcome: "Return HTTP 500 with model/key-specific or raw error JSON."
+    contract: "Error JSON; model_decommissioned and invalid API key receive normalized messages."
+    must_preserve: true
+  - source_loc: "ml-service/app.py:184"
+    trigger: "OCR yields no text"
+    outcome: "Return HTTP 422."
+    contract: "{error: No text found}"
+    must_preserve: true
+  - source_loc: "ml-service/app.py:230"
+    trigger: "No audio match or no speech"
+    outcome: "Return HTTP 500 for download failure or HTTP 422 for no speech."
+    contract: "Error JSON."
+    must_preserve: true
+concurrency:
+  model: sync
+  tx_boundary:
+    source_loc: "ml-service/app.py:62"
+    scope: "Each request mutates the process-local FAISS index; no database transaction or lock is defined."
+    isolation: "none"
+    must_preserve: true
+

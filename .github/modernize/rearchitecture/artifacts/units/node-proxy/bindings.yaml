@@ -1,0 +1,28 @@
+unit: node-proxy
+bindings:
+  - type: route-declaration
+    name: "Express GET/POST proxy routes"
+    source_loc: "server/index.js:27"
+    target: "Express app"
+    must_appear_in_target: true
+    notes: "Routes are browser-facing and map one-to-one to Flask routes."
+  - type: filter
+    name: "CORS allowlist for localhost:5173 and 127.0.0.1:5173"
+    source_loc: "server/index.js:11"
+    target: "Express app"
+    must_appear_in_target: true
+    notes: "Required for the Vite browser origin."
+runtime_config:
+  - key: "FLASK_BASE"
+    source_loc: "server/index.js:24"
+    source: code
+    default_value: "http://127.0.0.1:8000"
+    must_appear_in_target: true
+    notes: "Upstream Flask URL."
+  - key: "PORT"
+    source_loc: "server/index.js:145"
+    source: code
+    default_value: "5000"
+    must_appear_in_target: true
+    notes: "Proxy listen port."
+

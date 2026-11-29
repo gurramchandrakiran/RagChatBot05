@@ -1,0 +1,106 @@
+contracts:
+  - name: browser-to-node-health
+    unit: react-chat-page
+    type: rest
+    stability: frozen
+    source_loc: "server/index.js:27"
+    contract:
+      method: "GET"
+      path: "/health"
+      request: "none"
+      response: "{node: string, flask: object|string}"
+      error: "Proxy returns node ok and flask unreachable string when Flask call fails"
+      auth: "none"
+    target_contract:
+      method: "GET /health"
+      notes: "Preserve the proxy health envelope."
+    semantic_divergence: []
+
+  - name: chat
+    unit: flask-rag-api
+    type: rest
+    stability: frozen
+    source_loc: "ml-service/app.py:101"
+    contract:
+      method: "POST"
+      path: "/chat"
+      request: "JSON {message: non-empty string}"
+      response: "JSON {answer: string}"
+      error: "400 {error: Empty message}; 500 error JSON for model/key/failure cases"
+      auth: "Groq API key configured server-side"
+    target_contract:
+      method: "POST /chat with {message} -> {answer}"
+      notes: "Preserve retrieval-augmented context when FAISS is ready and general-knowledge fallback when empty."
+    semantic_divergence: []
+
+  - name: pdf-ingestion
+    unit: flask-rag-api
+    type: rest
+    stability: frozen
+    source_loc: "ml-service/app.py:137"
+    contract:
+      method: "POST multipart"
+      path: "/upload-pdf"
+      request: "file with .pdf filename"
+      response: "JSON {msg: PDF processed, pages: integer, chunks: integer}"
+      error: "400 missing/non-PDF; 500 processing error"
+      auth: "none"
+    target_contract:
+      method: "POST /upload-pdf multipart(file) -> {msg,pages,chunks}"
+      notes: "Temporary file is deleted after PyPDFLoader and chunk indexing."
+    semantic_divergence: []
+
+  - name: image-ingestion
+    unit: flask-rag-api
+    type: rest
+    stability: frozen
+    source_loc: "ml-service/app.py:169"
+    contract:
+      method: "POST multipart"
+      path: "/upload-image"
+      request: "file with png/jpg/jpeg/bmp/webp extension"
+      response: "JSON {msg: Image processed, chars: integer}"
+      error: "400 missing/unsupported; 422 no OCR text; 500 processing error"
+      auth: "none"
+    target_contract:
+      method: "POST /upload-image multipart(file) -> {msg,chars}"
+      notes: "OCR uses pytesseract and extracted text is chunked into FAISS."
+    semantic_divergence: []
+
+  - name: youtube-ingestion
+    unit: flask-rag-api
+    type: rest
+    stability: frozen
+    source_loc: "ml-service/app.py:205"
+    contract:
+      method: "POST"
+      path: "/youtube"
+      request: "JSON {url: non-empty string}"
+      response: "JSON {msg: YouTube processed, title: string|null, chars: integer}"
+      error: "400 missing URL or duration over 300 seconds; 422 no speech; 500 download/transcription error"
+      auth: "none"
+    target_contract:
+      method: "POST /youtube with {url} -> {msg,title,chars}"
+      notes: "yt-dlp downloads audio, FFmpeg converts to WAV, Whisper base transcribes, temporary audio is removed."
+    semantic_divergence:
+      - field: "duration"
+        issue: "Duration is checked as seconds against a hard 300-second limit but is not returned in the Flask response."
+        source_loc: "ml-service/app.py:220"
+
+  - name: node-to-flask-forwarding
+    unit: node-proxy
+    type: rest
+    stability: frozen
+    source_loc: "server/index.js:24"
+    contract:
+      method: "HTTP GET/POST"
+      path: "http://127.0.0.1:8000/{health,chat,upload-pdf,upload-image,youtube}"
+      request: "Forwarded JSON or multipart payload"
+      response: "Flask response body, or proxy error envelope"
+      error: "Proxy maps upstream failures to 500 except health, which returns flask unreachable"
+      auth: "none between local services"
+    target_contract:
+      method: "Preserve local proxy-to-Flask route and payload mappings"
+      notes: "Multipart forwarding must retain the original filename and MIME type."
+    semantic_divergence: []
+

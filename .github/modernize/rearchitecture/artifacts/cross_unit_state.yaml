@@ -1,0 +1,15 @@
+flows:
+  - name: groq-api-key
+    medium: external-writer
+    key: GROQ_API_KEY
+    writer:
+      unit: external
+      source_loc: "ml-service/.env"
+    reader:
+      unit: flask-rag-api
+      source_loc: "ml-service/app.py:32"
+    pairing: external-writer
+    must_preserve: true
+    must_confirm: runtime
+    verification_hint: "Start Flask and call /health; call /chat only with a configured secret outside source control."
+    notes: "The key is loaded from environment/.env and must not be copied into artifacts or logs."

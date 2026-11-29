@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
-import axios from "axios";
+import { api as axios } from "./api/client";
+import { AuthProvider, useAuth } from "./auth/AuthContext";
 
 // ─── CONFIG ───────────────────────────────────────────────────────────────────
 const API = "http://localhost:5000";
@@ -126,7 +127,7 @@ function Bubble({ msg }) {
 }
 
 // ─── APP ──────────────────────────────────────────────────────────────────────
-export default function App() {
+export function ChatbotPage() {
   const [message, setMessage] = useState("");
   const [chat, setChat] = useState([
     {
@@ -136,12 +137,20 @@ export default function App() {
     }
   ]);
   const [youtubeUrl, setYoutubeUrl] = useState("");
+  const [audioUrl, setAudioUrl] = useState("");
+  const [videoUrl, setVideoUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [pdfUploaded, setPdfUploaded] = useState(false);
   const [imgUploaded, setImgUploaded] = useState(false);
   const [ytProcessed, setYtProcessed] = useState(false);
+  const [audioProcessed, setAudioProcessed] = useState(false);
+  const [videoProcessed, setVideoProcessed] = useState(false);
+  const [sourceStatus, setSourceStatus] = useState({});
+  const [sourceNames, setSourceNames] = useState({});
   const [toasts, setToasts] = useState([]);
   const [ytLoading, setYtLoading] = useState(false);
+  const [audioUrlLoading, setAudioUrlLoading] = useState(false);
+  const [videoUrlLoading, setVideoUrlLoading] = useState(false);
 
   const chatEndRef = useRef(null);
   const inputRef = useRef(null);
@@ -164,6 +173,46 @@ export default function App() {
     setChat(p => [...p, { sender, text, time: now() }]);
   }
 
+  function setStatus(source, status, detail = "") {
+    setSourceStatus(p => ({ ...p, [source]: { status, detail } }));
+  }
+
+  async function removeSource(source, sourceName) {
+    if (!sourceName) return;
+    try {
+      await axios.post(`${API}/remove-source`, { source_name: sourceName });
+      setSourceNames(p => ({ ...p, [source]: "" }));
+      setSourceStatus(p => ({ ...p, [source]: { status: "removed", detail: "" } }));
+      if (source === "pdf") setPdfUploaded(false);
+      if (source === "image") setImgUploaded(false);
+      if (source === "audio" || source === "audio-url") setAudioProcessed(false);
+      if (source === "video" || source === "video-url" || source === "youtube") setVideoProcessed(false);
+      if (source === "youtube") setYtProcessed(false);
+      addMsg("system", `🗑 Removed "${sourceName}" from the knowledge base.`);
+    } catch (err) {
+      addToast(`Unable to remove source: ${getErrorMessage(err)}`, "error");
+    }
+  }
+
+  async function waitForJob(jobId, source) {
+    for (;;) {
+      const response = await axios.get(`${API}/processing-status/${jobId}`, { timeout: 15000 });
+      const job = response.data;
+      setStatus(source, job.status, `${Math.round(job.progress || 0)}%`);
+      if (job.status === "completed") return job.result || {};
+      if (job.status === "failed") throw new Error(job.error || "Processing failed.");
+      await new Promise(resolve => setTimeout(resolve, 1200));
+    }
+  }
+
+  function getErrorMessage(err) {
+    const data = err.response?.data;
+    if (typeof data?.detail === "string") return data.detail;
+    if (typeof data?.detail?.error === "string") return data.detail.error;
+    if (typeof data?.error === "string") return data.error;
+    return err.message || "Processing failed.";
+  }
+
   // ─── SEND CHAT ─────────────────────────────────────────────────────────────
   const sendMessage = async () => {
     const q = message.trim();
@@ -175,16 +224,10 @@ export default function App() {
 
     try {
       const res = await axios.post(`${API}/chat`, { message: q }, { timeout: 90000 });
-      addMsg("bot", res.data.answer || "No answer returned.");
+      const sources = res.data.sources?.length ? `\n\nSources: ${res.data.sources.join(" · ")}` : "";
+      addMsg("bot", `${res.data.answer || "No answer returned."}${sources}`);
     } catch (err) {
-      const data = err.response?.data;
-      let detail = "Server error. Is the backend running?";
-      if (typeof data === "string") detail = data;
-      else if (typeof data?.error === "string") detail = data.error;
-      else if (typeof data?.detail === "string") detail = data.detail;
-      else if (typeof data?.detail?.error === "string") detail = data.detail.error;
-      else if (err.message) detail = err.message;
-      addMsg("bot", `⚠️ ${detail}`);
+      addMsg("bot", `⚠️ ${getErrorMessage(err)}`);
     }
      finally {
       setLoading(false);
@@ -200,20 +243,27 @@ export default function App() {
 
     addMsg("system", `📄 Uploading "${file.name}"…`);
     addToast(`Uploading ${file.name}`, "info");
+    setStatus("pdf", "processing", "uploading");
 
     const form = new FormData();
     form.append("file", file);
 
     try {
-      const res = await axios.post(`${API}/upload-pdf`, form, { timeout: 120000 });
+      const res = await axios.post(`${API}/upload-pdf`, form, {
+        timeout: 120000,
+        onUploadProgress: event => setStatus("pdf", "uploading", `${Math.round((event.loaded / (event.total || file.size)) * 100)}%`),
+      });
       const { pages, chunks } = res.data;
       addMsg("system", `✅ PDF ready — ${pages} pages, ${chunks} chunks indexed.`);
       addToast("PDF uploaded!", "success");
       setPdfUploaded(true);
+      setSourceNames(p => ({ ...p, pdf: file.name }));
+      setStatus("pdf", "completed", `${chunks} chunks`);
     } catch (err) {
-      const msg = err.response?.data?.detail?.error || err.response?.data?.error || err.message;
+      const msg = getErrorMessage(err);
       addMsg("system", `❌ PDF failed: ${msg}`);
       addToast(`PDF error: ${msg}`, "error");
+      setStatus("pdf", "failed", msg);
     }
   };
 
@@ -225,20 +275,57 @@ export default function App() {
 
     addMsg("system", `🖼 Processing "${file.name}"…`);
     addToast("Extracting text from image…", "info");
+    setStatus("image", "processing", "OCR");
 
     const form = new FormData();
     form.append("file", file);
 
     try {
-      const res = await axios.post(`${API}/upload-image`, form, { timeout: 60000 });
-      const { characters_extracted } = res.data;
-      addMsg("system", `✅ Image text extracted — ${characters_extracted} characters indexed.`);
+      const res = await axios.post(`${API}/upload-image`, form, {
+        timeout: 60000,
+        onUploadProgress: event => setStatus("image", "uploading", `${Math.round((event.loaded / (event.total || file.size)) * 100)}%`),
+      });
+      const characters = res.data.characters_extracted ?? res.data.chars ?? 0;
+      addMsg("system", `✅ Image text extracted — ${characters} characters indexed.`);
       addToast("Image processed!", "success");
       setImgUploaded(true);
+      setSourceNames(p => ({ ...p, image: file.name }));
+      setStatus("image", "completed", `${characters} chars`);
     } catch (err) {
-      const msg = err.response?.data?.detail?.error || err.response?.data?.error || err.message;
+      const msg = getErrorMessage(err);
       addMsg("system", `❌ Image failed: ${msg}`);
       addToast(`Image error: ${msg}`, "error");
+      setStatus("image", "failed", msg);
+    }
+  };
+
+  const handleMediaFile = async (e, type) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    const source = type === "audio" ? "audio" : "video";
+    const endpoint = type === "audio" ? "/upload-audio" : "/upload-video";
+    addMsg("system", `🎧 Processing "${file.name}" (${(file.size / 1024 / 1024).toFixed(1)} MB)…`);
+    addToast(`Processing ${type}…`, "info", 8000);
+    setStatus(source, "processing", "uploading");
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await axios.post(`${API}${endpoint}`, form, {
+        timeout: 120000,
+        onUploadProgress: event => setStatus(source, "uploading", `${Math.round((event.loaded / (event.total || file.size)) * 100)}%`),
+      });
+      const result = await waitForJob(response.data.job_id, source);
+      addMsg("system", `✅ ${type[0].toUpperCase() + type.slice(1)} indexed — ${result.chunks || 0} chunks.`);
+      addToast(`${type} processed!`, "success");
+      if (type === "audio") setAudioProcessed(true);
+      else setVideoProcessed(true);
+      setSourceNames(p => ({ ...p, [source]: file.name }));
+    } catch (err) {
+      const msg = getErrorMessage(err);
+      addMsg("system", `❌ ${type} failed: ${msg}`);
+      addToast(`${type} error: ${msg}`, "error");
+      setStatus(source, "failed", msg);
     }
   };
 
@@ -250,21 +337,58 @@ export default function App() {
     addMsg("system", `🎥 Transcribing YouTube video… (this may take a few minutes)`);
     addToast("Downloading & transcribing video…", "info", 8000);
     setYtLoading(true);
+    setStatus("youtube", "processing", "queued");
 
     try {
       const res = await axios.post(`${API}/youtube`, { url }, { timeout: 360000 });
-      const { title, duration_seconds, characters_transcribed } = res.data;
-      const mins = Math.round(duration_seconds / 60);
-      addMsg("system", `✅ "${title}" — ${mins} min video, ${characters_transcribed} chars indexed.`);
+      const result = await waitForJob(res.data.job_id, "youtube");
+      const title = result.title || url;
+      const mins = result.duration_seconds ? Math.round(result.duration_seconds / 60) : "unknown";
+      addMsg("system", `✅ "${title}" — ${mins} min video, ${result.chunks || 0} chunks indexed.`);
       addToast("YouTube processed!", "success");
       setYtProcessed(true);
+      setSourceNames(p => ({ ...p, youtube: result.source_name || title }));
       setYoutubeUrl("");
     } catch (err) {
-      const msg = err.response?.data?.detail?.error || err.response?.data?.error || err.message;
+      const msg = getErrorMessage(err);
       addMsg("system", `❌ YouTube failed: ${msg}`);
       addToast(`YouTube error: ${msg}`, "error");
+      setStatus("youtube", "failed", msg);
     } finally {
       setYtLoading(false);
+    }
+  };
+
+  const handleUrl = async (type) => {
+    const isAudio = type === "audio";
+    const url = (isAudio ? audioUrl : videoUrl).trim();
+    if (!url) return;
+    const source = `${type}-url`;
+    const endpoint = isAudio ? "/audio-url" : "/video-url";
+    const setLoadingState = isAudio ? setAudioUrlLoading : setVideoUrlLoading;
+    setLoadingState(true);
+    setStatus(source, "processing", "queued");
+    addMsg("system", `🌐 Processing ${type} URL…`);
+    try {
+      const response = await axios.post(`${API}${endpoint}`, { url }, { timeout: 30000 });
+      const result = await waitForJob(response.data.job_id, source);
+      addMsg("system", `✅ ${type[0].toUpperCase() + type.slice(1)} URL indexed — ${result.chunks || 0} chunks.`);
+      addToast(`${type} URL processed!`, "success");
+      if (isAudio) {
+        setAudioProcessed(true);
+        setAudioUrl("");
+      } else {
+        setVideoProcessed(true);
+        setVideoUrl("");
+      }
+      setSourceNames(p => ({ ...p, [source]: result.source_name || url }));
+    } catch (err) {
+      const msg = getErrorMessage(err);
+      addMsg("system", `❌ ${type} URL failed: ${msg}`);
+      addToast(`${type} URL error: ${msg}`, "error");
+      setStatus(source, "failed", msg);
+    } finally {
+      setLoadingState(false);
     }
   };
 
@@ -275,7 +399,7 @@ export default function App() {
     }
   };
 
-  const dataLoaded = pdfUploaded || imgUploaded || ytProcessed;
+  const dataLoaded = pdfUploaded || imgUploaded || ytProcessed || audioProcessed || videoProcessed;
 
   return (
     <div style={s.page}>
@@ -306,6 +430,22 @@ export default function App() {
           active={imgUploaded}
           color="#f59e0b"
         />
+        <UploadBtn
+          icon={<span>🎧</span>}
+          label={audioProcessed ? "Audio ✓" : "Upload Audio"}
+          accept=".mp3,.wav,.m4a,.aac,.ogg,.flac,audio/*"
+          onChange={e => handleMediaFile(e, "audio")}
+          active={audioProcessed}
+          color="#06b6d4"
+        />
+        <UploadBtn
+          icon={<span>🎬</span>}
+          label={videoProcessed ? "Video ✓" : "Upload Video"}
+          accept=".mp4,.mkv,.mov,.avi,.webm,video/*"
+          onChange={e => handleMediaFile(e, "video")}
+          active={videoProcessed}
+          color="#8b5cf6"
+        />
 
         <p style={s.sideLabel}>YOUTUBE</p>
         <div style={s.ytBox}>
@@ -329,21 +469,47 @@ export default function App() {
             <span>{ytLoading ? "Processing…" : ytProcessed ? "Done ✓" : "Process"}</span>
           </button>
         </div>
+        <p style={s.sideLabel}>PUBLIC MEDIA URLS</p>
+        <div style={s.ytBox}>
+          <input style={s.ytInput} placeholder="Public audio URL…" value={audioUrl} onChange={e => setAudioUrl(e.target.value)} />
+          <button style={{ ...s.ytBtn, background: "linear-gradient(135deg,#0891b2,#0e7490)", opacity: audioUrlLoading || !audioUrl.trim() ? 0.5 : 1 }} onClick={() => handleUrl("audio")} disabled={audioUrlLoading || !audioUrl.trim()}>
+            {audioUrlLoading ? <Icon.Spinner /> : <span>🎧</span>}<span>{audioUrlLoading ? "Processing…" : "Process audio"}</span>
+          </button>
+          <input style={s.ytInput} placeholder="Public video URL…" value={videoUrl} onChange={e => setVideoUrl(e.target.value)} />
+          <button style={{ ...s.ytBtn, background: "linear-gradient(135deg,#7c3aed,#6d28d9)", opacity: videoUrlLoading || !videoUrl.trim() ? 0.5 : 1 }} onClick={() => handleUrl("video")} disabled={videoUrlLoading || !videoUrl.trim()}>
+            {videoUrlLoading ? <Icon.Spinner /> : <span>🎬</span>}<span>{videoUrlLoading ? "Processing…" : "Process video"}</span>
+          </button>
+        </div>
 
         <div style={s.statusCard}>
           <p style={s.statusTitle}>Knowledge Base</p>
           <div style={s.statusRow}>
             <span style={{ ...s.statusDot, background: pdfUploaded ? "#10b981" : "#374151" }} />
-            <span style={s.statusLabel}>PDF</span>
+            <span style={s.statusLabel}>PDF{sourceNames.pdf ? ` · ${sourceNames.pdf}` : ""}</span>
+            {sourceNames.pdf && <button style={s.removeBtn} onClick={() => removeSource("pdf", sourceNames.pdf)}>×</button>}
           </div>
           <div style={s.statusRow}>
             <span style={{ ...s.statusDot, background: imgUploaded ? "#f59e0b" : "#374151" }} />
-            <span style={s.statusLabel}>Image OCR</span>
+            <span style={s.statusLabel}>Image OCR{sourceNames.image ? ` · ${sourceNames.image}` : ""}</span>
+            {sourceNames.image && <button style={s.removeBtn} onClick={() => removeSource("image", sourceNames.image)}>×</button>}
           </div>
           <div style={s.statusRow}>
             <span style={{ ...s.statusDot, background: ytProcessed ? "#ef4444" : "#374151" }} />
-            <span style={s.statusLabel}>YouTube</span>
+            <span style={s.statusLabel}>YouTube{sourceNames.youtube ? ` · ${sourceNames.youtube}` : ""}</span>
+            {sourceNames.youtube && <button style={s.removeBtn} onClick={() => removeSource("youtube", sourceNames.youtube)}>×</button>}
           </div>
+          {[
+            ["audio", "Audio", "#06b6d4"],
+            ["video", "Video", "#8b5cf6"],
+            ["audio-url", "Audio URL", "#06b6d4"],
+            ["video-url", "Video URL", "#8b5cf6"],
+          ].map(([key, label, color]) => (
+            <div className="source-status" style={s.statusRow} key={key}>
+              <span style={{ ...s.statusDot, background: sourceStatus[key]?.status === "completed" ? color : "#374151" }} />
+              <span style={s.statusLabel}>{label}{sourceNames[key] ? ` · ${sourceNames[key]}` : ""}{sourceStatus[key]?.detail ? ` · ${sourceStatus[key].detail}` : ""}</span>
+              {sourceNames[key] && <button style={s.removeBtn} onClick={() => removeSource(key, sourceNames[key])}>×</button>}
+            </div>
+          ))}
         </div>
       </aside>
 
@@ -423,6 +589,134 @@ export default function App() {
   );
 }
 
+function AuthLayout({ children }) {
+  return (
+    <div style={{ minHeight: "100vh", background: "#0d0f14", color: "#e2e8f0", fontFamily: "'IBM Plex Mono', monospace", padding: "32px 20px" }}>
+      <div style={{ maxWidth: "520px", margin: "0 auto", background: "#111318", border: "1px solid rgba(255,255,255,0.08)", borderRadius: "14px", padding: "28px" }}>
+        {children}
+      </div>
+      <style>{css}</style>
+    </div>
+  );
+}
+
+function LoginPage({ onRegister }) {
+  const { login, requestError } = useAuth();
+  const [values, setValues] = useState({ email: "", password: "" });
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event) {
+    event.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      await login(values.email, values.password);
+    } catch (requestErrorValue) {
+      setError(requestError(requestErrorValue));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <AuthLayout>
+      <h1 style={authStyles.title}>Multi-RAG Sign In</h1>
+      <p style={authStyles.muted}>Sign in to access the RAG chatbot.</p>
+      {error && <div style={authStyles.error}>{error}</div>}
+      <form onSubmit={submit} style={authStyles.form}>
+        <input style={authStyles.input} type="email" placeholder="Email address" value={values.email} onChange={event => setValues({ ...values, email: event.target.value })} required />
+        <input style={authStyles.input} type="password" placeholder="Password" value={values.password} onChange={event => setValues({ ...values, password: event.target.value })} required />
+        <button style={authStyles.button} disabled={busy}>{busy ? "Signing in..." : "Sign In"}</button>
+      </form>
+      <button style={authStyles.link} onClick={onRegister}>Create a new account</button>
+    </AuthLayout>
+  );
+}
+
+function RegisterPage({ onLogin }) {
+  const { register, requestError } = useAuth();
+  const [values, setValues] = useState({ full_name: "", email: "", password: "", confirm_password: "" });
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event) {
+    event.preventDefault();
+    setError("");
+    setMessage("");
+    if (values.password !== values.confirm_password) {
+      setError("Passwords do not match.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const response = await register(values);
+      setMessage(response.message);
+    } catch (requestErrorValue) {
+      setError(requestError(requestErrorValue));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <AuthLayout>
+      <h1 style={authStyles.title}>Create Account</h1>
+      <p style={authStyles.muted}>Create an account to start using the RAG chatbot.</p>
+      {error && <div style={authStyles.error}>{error}</div>}
+      {message && <div style={authStyles.success}>{message}</div>}
+      <form onSubmit={submit} style={authStyles.form}>
+        <input style={authStyles.input} placeholder="Full name" value={values.full_name} onChange={event => setValues({ ...values, full_name: event.target.value })} required minLength={2} />
+        <input style={authStyles.input} type="email" placeholder="Email address" value={values.email} onChange={event => setValues({ ...values, email: event.target.value })} required />
+        <input style={authStyles.input} type="password" placeholder="Password (12+ chars, upper/lower/number/symbol)" value={values.password} onChange={event => setValues({ ...values, password: event.target.value })} required />
+        <input style={authStyles.input} type="password" placeholder="Confirm password" value={values.confirm_password} onChange={event => setValues({ ...values, confirm_password: event.target.value })} required />
+        <button style={authStyles.button} disabled={busy}>{busy ? "Registering..." : "Register"}</button>
+      </form>
+      <button style={authStyles.link} onClick={onLogin}>Back to sign in</button>
+    </AuthLayout>
+  );
+}
+
+function AuthenticatedShell() {
+  const { user, logout } = useAuth();
+  return (
+    <div style={{ minHeight: "100vh", background: "#0d0f14" }}>
+      <div style={{ position: "fixed", right: "16px", top: "12px", zIndex: 5, display: "flex", gap: "12px", alignItems: "center", color: "#94a3b8", font: "12px 'IBM Plex Mono', monospace" }}>
+        <span>{user.full_name}</span>
+        <button style={authStyles.link} onClick={logout}>Sign out</button>
+      </div>
+      <ChatbotPage />
+    </div>
+  );
+}
+
+function AuthShell() {
+  const [page, setPage] = useState(window.location.pathname === "/register" ? "register" : "login");
+  const { user, loading } = useAuth();
+  if (loading) return <AuthLayout><p style={authStyles.muted}>Loading session...</p></AuthLayout>;
+  if (user) return <AuthenticatedShell />;
+  return page === "register"
+    ? <RegisterPage onLogin={() => setPage("login")} />
+    : <LoginPage onRegister={() => setPage("register")} />;
+}
+
+export default function App() {
+  return <AuthProvider><AuthShell /></AuthProvider>;
+}
+
+const authStyles = {
+  title: { color: "#f1f5f9", fontSize: "24px", margin: "0 0 8px" },
+  muted: { color: "#94a3b8", fontSize: "12px", lineHeight: 1.6 },
+  form: { display: "flex", flexDirection: "column", gap: "12px", marginTop: "22px" },
+  input: { background: "#1e2130", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "8px", padding: "12px", color: "#e2e8f0", font: "13px 'IBM Plex Mono', monospace" },
+  button: { background: "linear-gradient(135deg,#6366f1,#8b5cf6)", border: "none", borderRadius: "8px", padding: "11px 14px", color: "#fff", cursor: "pointer", fontWeight: 600 },
+  danger: { background: "#7f1d1d", border: "1px solid #991b1b", borderRadius: "8px", padding: "11px 14px", color: "#fecaca", cursor: "pointer" },
+  link: { background: "transparent", border: "none", color: "#a5b4fc", cursor: "pointer", padding: "10px 0", font: "12px 'IBM Plex Mono', monospace" },
+  error: { marginTop: "16px", padding: "10px", borderRadius: "8px", background: "#450a0a", color: "#fca5a5", fontSize: "12px" },
+  success: { marginTop: "16px", padding: "10px", borderRadius: "8px", background: "#064e3b", color: "#6ee7b7", fontSize: "12px" },
+};
+
 // ─── STYLES ───────────────────────────────────────────────────────────────────
 const s = {
   page: {
@@ -476,6 +770,7 @@ const s = {
   statusRow: { display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" },
   statusDot: { width: "8px", height: "8px", borderRadius: "50%", transition: "background 0.3s" },
   statusLabel: { fontSize: "12px", color: "#94a3b8" },
+  removeBtn: { marginLeft: "auto", border: "none", background: "transparent", color: "#64748b", cursor: "pointer", fontSize: "16px", lineHeight: 1 },
   main: { flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" },
   header: {
     padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.06)",

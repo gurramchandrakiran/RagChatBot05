@@ -1,0 +1,8 @@
+unit: flask-rag-api
+commit: false
+candidate_splits:
+  - id: "ml-service/app.py:137-264"
+    drivers: [concern_split, execution_model_split, change_cadence_split]
+    rationale: "PDF parsing, OCR ingestion, YouTube transcription, retrieval, and generation have distinct dependencies and failure semantics in one Flask module."
+    source_slice: {file: ml-service/app.py, lines: [137, 264]}
+

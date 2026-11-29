@@ -1,0 +1,8 @@
+unit: react-chat-page
+commit: false
+candidate_splits:
+  - id: "client/myapp/src/App.jsx:53-127"
+    drivers: [concern_split, reuse_split]
+    rationale: "Toast, upload controls, and message rendering are independent presentation concerns embedded in the root page component."
+    source_slice: {file: client/myapp/src/App.jsx, lines: [53, 127]}
+

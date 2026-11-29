@@ -1,0 +1,21 @@
+seams:
+  - id: server/index.js:24
+    description: "Browser-facing Express proxy forwards to the Flask RAG service."
+    source: inferred
+    cut_between:
+      migrated_side: react-chat-page
+      frozen_side: flask-rag-api
+    protocol_shift: null
+    frozen_side_rule: "Treat the Flask route paths and JSON/multipart response contracts as frozen until an explicit API change is coordinated."
+    bridge_points:
+      - at: "server/index.js route handlers"
+        from_form: "Browser JSON or multipart request"
+        to_form: "Axios JSON or form-data request to Flask on port 8000"
+        mapping_rule: "Preserve route suffix, JSON body fields, multipart field name file, original filename, and MIME type."
+        edge_cases:
+          - "Missing file or message remains a 400 response."
+          - "Upstream failure is wrapped as the proxy's documented error envelope."
+        idempotency_retry: "No automatic retry is configured; preserve the existing single-forward behavior."
+        fallback: "Health returns flask unreachable; other upstream failures return HTTP 500."
+        must_preserve: true
+

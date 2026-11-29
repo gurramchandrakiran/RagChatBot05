@@ -1,0 +1,43 @@
+unit: node-proxy
+side_effects:
+  - source_loc: "server/index.js:58"
+    effect: "Writes multipart uploads to a temporary uploads directory before forwarding."
+    must_preserve: true
+  - source_loc: "server/index.js:86"
+    effect: "Deletes the temporary upload after forwarding, including failure paths."
+    must_preserve: true
+  - source_loc: "server/index.js:145"
+    effect: "Starts the proxy on port 5000."
+    must_preserve: true
+branches:
+  - source_loc: "server/index.js:29"
+    condition: "Flask health call fails"
+    behavior: "Return node ok with flask unreachable instead of failing health."
+    must_preserve: true
+  - source_loc: "server/index.js:39"
+    condition: "message is missing or blank"
+    behavior: "Return HTTP 400."
+    must_preserve: true
+  - source_loc: "server/index.js:60"
+    condition: "file is missing"
+    behavior: "Return HTTP 400."
+    must_preserve: true
+error_paths:
+  - source_loc: "server/index.js:48"
+    trigger: "Flask chat request fails"
+    outcome: "Log detail and return HTTP 500 {error: Chat failed, detail}."
+    contract: "Proxy error envelope."
+    must_preserve: true
+  - source_loc: "server/index.js:75"
+    trigger: "Flask PDF request fails"
+    outcome: "Log detail, return HTTP 500, and remove temporary upload."
+    contract: "Proxy error envelope."
+    must_preserve: true
+concurrency:
+  model: async
+  tx_boundary:
+    source_loc: "server/index.js:37"
+    scope: "One request awaits one upstream Axios call; temporary file cleanup is finally-scoped."
+    isolation: "none"
+    must_preserve: true
+

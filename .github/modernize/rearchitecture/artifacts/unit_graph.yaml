@@ -1,0 +1,76 @@
+units:
+  - name: react-chat-page
+    trigger: page
+    trigger_detail: "Browser SPA served by Vite; chat and source-ingestion controls"
+    source_anchors:
+      - path: client/myapp/src/App.jsx
+        line: 129
+      - path: client/myapp/src/main.jsx
+        line: 5
+    exported_signature:
+      - method: "React component App() -> JSX"
+        source_loc: "client/myapp/src/App.jsx:129"
+        stability: must_preserve
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: node-proxy
+        via: "HTTP requests to /health, /chat, /upload-pdf, /upload-image, /youtube"
+    shared_refs:
+      - module: api-endpoint-contracts
+        used_fields: [health, chat, upload-pdf, upload-image, youtube]
+
+  - name: node-proxy
+    trigger: api
+    trigger_detail: "Express HTTP proxy on http://localhost:5000"
+    source_anchors:
+      - path: server/index.js
+        line: 7
+    exported_signature:
+      - method: "GET /health -> JSON"
+        source_loc: "server/index.js:27"
+        stability: frozen
+      - method: "POST /chat -> JSON"
+        source_loc: "server/index.js:37"
+        stability: frozen
+      - method: "POST /upload-pdf multipart(file) -> JSON"
+        source_loc: "server/index.js:58"
+        stability: frozen
+      - method: "POST /upload-image multipart(file) -> JSON"
+        source_loc: "server/index.js:92"
+        stability: frozen
+      - method: "POST /youtube JSON(url) -> JSON"
+        source_loc: "server/index.js:124"
+        stability: frozen
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: flask-rag-api
+        via: "HTTP forwarding to http://127.0.0.1:8000"
+    shared_refs:
+      - module: api-endpoint-contracts
+        used_fields: [health, chat, upload-pdf, upload-image, youtube]
+
+  - name: flask-rag-api
+    trigger: api
+    trigger_detail: "Flask HTTP service on 0.0.0.0:8000"
+    source_anchors:
+      - path: ml-service/app.py
+        line: 97
+    exported_signature:
+      - method: "GET /health -> {status, vectorstore_ready}"
+        source_loc: "ml-service/app.py:98"
+        stability: frozen
+      - method: "POST /chat {message} -> {answer}"
+        source_loc: "ml-service/app.py:102"
+        stability: frozen
+      - method: "POST /upload-pdf multipart(file) -> {msg,pages,chunks}"
+        source_loc: "ml-service/app.py:138"
+        stability: frozen
+      - method: "POST /upload-image multipart(file) -> {msg,chars}"
+        source_loc: "ml-service/app.py:170"
+        stability: frozen
+      - method: "POST /youtube {url} -> {msg,title,chars}"
+        source_loc: "ml-service/app.py:206"
+        stability: frozen
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs: []

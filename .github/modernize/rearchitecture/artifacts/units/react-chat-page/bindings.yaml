@@ -1,0 +1,22 @@
+unit: react-chat-page
+bindings:
+  - type: route-declaration
+    name: "Vite entrypoint /src/main.jsx"
+    source_loc: "client/myapp/src/main.jsx:5"
+    target: "React root element #root"
+    must_appear_in_target: true
+    notes: "StrictMode renders App."
+  - type: convention
+    name: "Vite dev server"
+    source_loc: "client/myapp/package.json:7"
+    target: "client/myapp/src"
+    must_appear_in_target: true
+    notes: "Build and dev scripts define the browser runtime."
+runtime_config:
+  - key: "Node proxy base URL"
+    source_loc: "client/myapp/src/App.jsx:5"
+    source: code
+    default_value: "http://localhost:5000"
+    must_appear_in_target: true
+    notes: "All browser API calls use this constant."
+

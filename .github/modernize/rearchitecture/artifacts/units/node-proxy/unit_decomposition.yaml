@@ -1,0 +1,8 @@
+unit: node-proxy
+commit: false
+candidate_splits:
+  - id: "server/index.js:27-143"
+    drivers: [protocol_split, concern_split]
+    rationale: "Health, chat, multipart ingestion, and YouTube forwarding have separate timeout, cleanup, and error semantics."
+    source_slice: {file: server/index.js, lines: [27, 143]}
+

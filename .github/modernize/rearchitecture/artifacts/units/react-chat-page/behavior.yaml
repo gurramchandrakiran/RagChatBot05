@@ -1,0 +1,46 @@
+unit: react-chat-page
+side_effects:
+  - source_loc: "client/myapp/src/App.jsx:177"
+    effect: "Sends chat question to the Node proxy and appends the answer or an error bubble."
+    must_preserve: true
+  - source_loc: "client/myapp/src/App.jsx:208"
+    effect: "Uploads a selected PDF and records indexed-page/chunk status in the chat and sidebar."
+    must_preserve: true
+  - source_loc: "client/myapp/src/App.jsx:233"
+    effect: "Uploads an image and records OCR indexing status."
+    must_preserve: true
+  - source_loc: "client/myapp/src/App.jsx:255"
+    effect: "Submits a YouTube URL and records transcript indexing status."
+    must_preserve: true
+branches:
+  - source_loc: "client/myapp/src/App.jsx:174"
+    condition: "message is empty or a chat request is already loading"
+    behavior: "Do not submit."
+    must_preserve: true
+  - source_loc: "client/myapp/src/App.jsx:277"
+    condition: "any ingestion status flag is true"
+    behavior: "Show Ready badge and document-oriented prompt; otherwise show No data and upload hint."
+    must_preserve: true
+  - source_loc: "client/myapp/src/App.jsx:255"
+    condition: "YouTube URL is empty or processing is active"
+    behavior: "Disable processing button."
+    must_preserve: true
+error_paths:
+  - source_loc: "client/myapp/src/App.jsx:180"
+    trigger: "Axios chat request fails"
+    outcome: "Append a bot error bubble and restore input focus."
+    contract: "User-visible error text; no thrown error escapes the event handler."
+    must_preserve: true
+  - source_loc: "client/myapp/src/App.jsx:214"
+    trigger: "PDF, image, or YouTube request fails"
+    outcome: "Append system failure message and show error toast."
+    contract: "Error is read from response detail/error or client message."
+    must_preserve: true
+concurrency:
+  model: async
+  tx_boundary:
+    source_loc: "client/myapp/src/App.jsx:177"
+    scope: "Each user action owns one Axios request and local loading flag; no transaction."
+    isolation: "none"
+    must_preserve: true
+

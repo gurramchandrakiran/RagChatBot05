@@ -1,0 +1,21 @@
+modules:
+  - name: api-endpoint-contracts
+    kind: config
+    source_loc: "server/index.js:24"
+    used_by_units: [react-chat-page, node-proxy]
+    fields:
+      - name: health
+        type: "HTTP GET /health"
+      - name: chat
+        type: "HTTP POST /chat"
+      - name: upload-pdf
+        type: "HTTP POST multipart /upload-pdf"
+      - name: upload-image
+        type: "HTTP POST multipart /upload-image"
+      - name: youtube
+        type: "HTTP POST /youtube"
+    god_class: false
+    split_candidate: false
+    migration_strategy: wrap
+    notes: "The browser and proxy both depend on the same public endpoint names and payload conventions."
+

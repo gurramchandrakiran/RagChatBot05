@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { api as axios } from "./api/client";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
+import "./App.css";
 
 // ─── CONFIG ───────────────────────────────────────────────────────────────────
 const API = "http://localhost:5000";
@@ -99,26 +100,26 @@ function Bubble({ msg }) {
 
   if (isSystem) {
     return (
-      <div style={s.systemMsg}>
-        <span style={s.systemDot} />
+      <div className="rag-system-message" style={s.systemMsg}>
+        <span className="rag-system-dot" style={s.systemDot} />
         {msg.text}
       </div>
     );
   }
 
   return (
-    <div style={{ ...s.bubbleRow, justifyContent: isUser ? "flex-end" : "flex-start" }}>
+    <div className={`rag-bubble-row ${isUser ? "rag-bubble-row-user" : "rag-bubble-row-assistant"}`} style={{ ...s.bubbleRow, justifyContent: isUser ? "flex-end" : "flex-start" }}>
       {!isUser && (
-        <div style={{ ...s.avatar, background: "linear-gradient(135deg,#6366f1,#8b5cf6)" }}>
+        <div className="rag-avatar rag-avatar-assistant" style={{ ...s.avatar, background: "linear-gradient(135deg,#6366f1,#8b5cf6)" }}>
           <Icon.Bot />
         </div>
       )}
-      <div style={{ ...s.bubble, ...(isUser ? s.bubbleUser : s.bubbleBot) }}>
-        <span style={s.bubbleText}>{msg.text}</span>
-        <span style={s.bubbleTime}>{msg.time}</span>
+      <div className={`rag-bubble ${isUser ? "rag-bubble-user" : "rag-bubble-assistant"}`} style={{ ...s.bubble, ...(isUser ? s.bubbleUser : s.bubbleBot) }}>
+        <span className="rag-bubble-text" style={s.bubbleText}>{msg.text}</span>
+        <span className="rag-bubble-time" style={s.bubbleTime}>{msg.time}</span>
       </div>
       {isUser && (
-        <div style={{ ...s.avatar, background: "linear-gradient(135deg,#10b981,#059669)" }}>
+        <div className="rag-avatar rag-avatar-user" style={{ ...s.avatar, background: "linear-gradient(135deg,#10b981,#059669)" }}>
           <Icon.User />
         </div>
       )}
@@ -128,6 +129,7 @@ function Bubble({ msg }) {
 
 // ─── APP ──────────────────────────────────────────────────────────────────────
 export function ChatbotPage() {
+  const { user, logout } = useAuth();
   const [message, setMessage] = useState("");
   const [chat, setChat] = useState([
     {
@@ -150,6 +152,7 @@ export function ChatbotPage() {
   const [toasts, setToasts] = useState([]);
   const [ytLoading, setYtLoading] = useState(false);
   const [audioUrlLoading, setAudioUrlLoading] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [videoUrlLoading, setVideoUrlLoading] = useState(false);
 
   const chatEndRef = useRef(null);
@@ -402,14 +405,14 @@ export function ChatbotPage() {
   const dataLoaded = pdfUploaded || imgUploaded || ytProcessed || audioProcessed || videoProcessed;
 
   return (
-    <div style={s.page}>
+    <div className="rag-app-shell" style={s.page}>
       <Toast toasts={toasts} />
 
       {/* ── SIDEBAR ── */}
-      <aside style={s.sidebar}>
-        <div style={s.logo}>
-          <span style={s.logoIcon}>⚡</span>
-          <span style={s.logoText}>RAG<br/><span style={s.logoSub}>AI Assistant</span></span>
+      <aside className={`rag-sidebar ${sidebarOpen ? "rag-sidebar-open" : ""}`} style={s.sidebar}>
+        <div className="rag-brand" style={s.logo}>
+          <span className="rag-brand-mark" style={s.logoIcon}>M</span>
+          <span className="rag-brand-copy" style={s.logoText}>Multi-RAG<br/><span style={s.logoSub}>AI WORKSPACE</span></span>
         </div>
 
         <p style={s.sideLabel}>UPLOAD SOURCES</p>
@@ -481,7 +484,7 @@ export function ChatbotPage() {
           </button>
         </div>
 
-        <div style={s.statusCard}>
+        <div className="rag-knowledge-panel" style={s.statusCard}>
           <p style={s.statusTitle}>Knowledge Base</p>
           <div style={s.statusRow}>
             <span style={{ ...s.statusDot, background: pdfUploaded ? "#10b981" : "#374151" }} />
@@ -514,10 +517,15 @@ export function ChatbotPage() {
       </aside>
 
       {/* ── MAIN ── */}
-      <main style={s.main}>
-        <header style={s.header}>
-          <span style={s.headerTitle}>Chat</span>
-          <span style={{
+      <main className="rag-main" style={s.main}>
+        <header className="rag-header" style={s.header}>
+          <button type="button" className="rag-mobile-menu" onClick={() => setSidebarOpen(value => !value)} aria-label="Toggle upload sidebar">☰</button>
+          <div className="rag-header-title-wrap">
+            <span className="rag-header-eyebrow">WORKSPACE</span>
+            <span className="rag-header-title" style={s.headerTitle}>RAG Assistant</span>
+          </div>
+          <div className="rag-header-actions">
+            <span className="rag-status-badge" style={{
             ...s.headerBadge,
             background: dataLoaded ? "#10b98120" : "#37415150",
             color: dataLoaded ? "#10b981" : "#6b7280",
@@ -525,10 +533,37 @@ export function ChatbotPage() {
           }}>
             {dataLoaded ? "● Ready" : "○ No data"}
           </span>
+            <div className="rag-user-chip">
+              <span className="rag-user-avatar">{(user?.full_name || "U").charAt(0).toUpperCase()}</span>
+              <span className="rag-user-name">{user?.full_name || "User"}</span>
+              <button type="button" className="rag-signout" onClick={logout}>Sign out</button>
+            </div>
+          </div>
         </header>
 
         {/* ── MESSAGES ── */}
-        <div style={s.chatScroll}>
+        <div className="rag-chat-scroll" style={s.chatScroll}>
+          {chat.length === 1 && (
+            <section className="rag-welcome">
+              <div className="rag-welcome-orb"><span>AI</span></div>
+              <p className="rag-welcome-kicker">MULTIMODAL ASSISTANT</p>
+              <h1>What would you like to understand today?</h1>
+              <p>Upload documents or explore multimedia content, then ask questions grounded in your sources.</p>
+              <div className="rag-prompt-grid">
+                {[
+                  ["Summarize this document", "pdf"],
+                  ["Analyze this image", "image"],
+                  ["Explain this video", "video"],
+                  ["Ask anything", "chat"],
+                ].map(([prompt, kind]) => (
+                  <button type="button" key={kind} className="rag-prompt-card" onClick={() => setMessage(prompt)}>
+                    <span>{kind === "pdf" ? "PDF" : kind === "image" ? "IMG" : kind === "video" ? "VID" : "CHAT"}</span>
+                    {prompt}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           {chat.map((msg, i) => <Bubble key={i} msg={msg} />)}
 
           {loading && (
@@ -591,10 +626,26 @@ export function ChatbotPage() {
 
 function AuthLayout({ children }) {
   return (
-    <div style={{ minHeight: "100vh", background: "#0d0f14", color: "#e2e8f0", fontFamily: "'IBM Plex Mono', monospace", padding: "32px 20px" }}>
-      <div style={{ maxWidth: "520px", margin: "0 auto", background: "#111318", border: "1px solid rgba(255,255,255,0.08)", borderRadius: "14px", padding: "28px" }}>
-        {children}
+    <div className="auth-page">
+      <div className="auth-visual">
+        <div className="auth-brand">
+          <span className="auth-brand-mark">M</span>
+          <span>Multi-RAG</span>
+        </div>
+        <div className="auth-visual-copy">
+          <p className="auth-kicker">INTELLIGENCE WORKSPACE</p>
+          <h2>Your knowledge,<br /><span>connected.</span></h2>
+          <p>Explore documents, images, audio, and video through one intelligent retrieval assistant.</p>
+        </div>
+        <div className="auth-orb" aria-hidden="true">
+          <div className="auth-orb-core">AI</div>
+          <span className="orbit-item orbit-pdf">PDF</span>
+          <span className="orbit-item orbit-image">IMG</span>
+          <span className="orbit-item orbit-audio">AUD</span>
+          <span className="orbit-item orbit-video">VID</span>
+        </div>
       </div>
+      <main className="auth-form-panel">{children}</main>
       <style>{css}</style>
     </div>
   );
@@ -605,6 +656,7 @@ function LoginPage({ onRegister }) {
   const [values, setValues] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   async function submit(event) {
     event.preventDefault();
@@ -621,15 +673,27 @@ function LoginPage({ onRegister }) {
 
   return (
     <AuthLayout>
-      <h1 style={authStyles.title}>Multi-RAG Sign In</h1>
-      <p style={authStyles.muted}>Sign in to access the RAG chatbot.</p>
-      {error && <div style={authStyles.error}>{error}</div>}
-      <form onSubmit={submit} style={authStyles.form}>
-        <input style={authStyles.input} type="email" placeholder="Email address" value={values.email} onChange={event => setValues({ ...values, email: event.target.value })} required />
-        <input style={authStyles.input} type="password" placeholder="Password" value={values.password} onChange={event => setValues({ ...values, password: event.target.value })} required />
-        <button style={authStyles.button} disabled={busy}>{busy ? "Signing in..." : "Sign In"}</button>
+      <div className="auth-form-card">
+        <p className="auth-form-kicker">WELCOME BACK</p>
+        <h1 className="auth-form-title" style={authStyles.title}>Sign in</h1>
+        <p className="auth-form-subtitle" style={authStyles.muted}>Continue to your Multi-RAG workspace.</p>
+        {error && <div className="auth-alert auth-alert-error" style={authStyles.error}>{error}</div>}
+        <form onSubmit={submit} className="auth-form" style={authStyles.form}>
+          <label className="auth-field">
+            <span>Email address</span>
+            <input className="auth-input" style={authStyles.input} type="email" placeholder="name@company.com" value={values.email} onChange={event => setValues({ ...values, email: event.target.value })} required />
+          </label>
+          <label className="auth-field">
+            <span>Password</span>
+            <div className="auth-password-wrap">
+              <input className="auth-input" style={authStyles.input} type={showPassword ? "text" : "password"} placeholder="Enter your password" value={values.password} onChange={event => setValues({ ...values, password: event.target.value })} required />
+              <button type="button" className="auth-password-toggle" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? "Hide" : "Show"}</button>
+            </div>
+          </label>
+          <button className="auth-submit" style={authStyles.button} disabled={busy}>{busy ? <><span className="auth-button-spinner" />Signing in...</> : "Sign in"}</button>
       </form>
-      <button style={authStyles.link} onClick={onRegister}>Create a new account</button>
+        <p className="auth-switch">New to Multi-RAG? <button style={authStyles.link} onClick={onRegister}>Create an account</button></p>
+      </div>
     </AuthLayout>
   );
 }
@@ -640,6 +704,7 @@ function RegisterPage({ onLogin }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   async function submit(event) {
     event.preventDefault();
@@ -662,30 +727,43 @@ function RegisterPage({ onLogin }) {
 
   return (
     <AuthLayout>
-      <h1 style={authStyles.title}>Create Account</h1>
-      <p style={authStyles.muted}>Create an account to start using the RAG chatbot.</p>
-      {error && <div style={authStyles.error}>{error}</div>}
-      {message && <div style={authStyles.success}>{message}</div>}
-      <form onSubmit={submit} style={authStyles.form}>
-        <input style={authStyles.input} placeholder="Full name" value={values.full_name} onChange={event => setValues({ ...values, full_name: event.target.value })} required minLength={2} />
-        <input style={authStyles.input} type="email" placeholder="Email address" value={values.email} onChange={event => setValues({ ...values, email: event.target.value })} required />
-        <input style={authStyles.input} type="password" placeholder="Password (12+ chars, upper/lower/number/symbol)" value={values.password} onChange={event => setValues({ ...values, password: event.target.value })} required />
-        <input style={authStyles.input} type="password" placeholder="Confirm password" value={values.confirm_password} onChange={event => setValues({ ...values, confirm_password: event.target.value })} required />
-        <button style={authStyles.button} disabled={busy}>{busy ? "Registering..." : "Register"}</button>
+      <div className="auth-form-card auth-register-card">
+        <p className="auth-form-kicker">GET STARTED</p>
+        <h1 className="auth-form-title" style={authStyles.title}>Create account</h1>
+        <p className="auth-form-subtitle" style={authStyles.muted}>Build your private multimodal knowledge workspace.</p>
+        {error && <div className="auth-alert auth-alert-error" style={authStyles.error}>{error}</div>}
+        {message && <div className="auth-alert auth-alert-success" style={authStyles.success}>{message}</div>}
+        <form onSubmit={submit} className="auth-form" style={authStyles.form}>
+          <label className="auth-field">
+            <span>Full name</span>
+            <input className="auth-input" style={authStyles.input} placeholder="Your name" value={values.full_name} onChange={event => setValues({ ...values, full_name: event.target.value })} required minLength={2} />
+          </label>
+          <label className="auth-field">
+            <span>Email address</span>
+            <input className="auth-input" style={authStyles.input} type="email" placeholder="name@company.com" value={values.email} onChange={event => setValues({ ...values, email: event.target.value })} required />
+          </label>
+          <label className="auth-field">
+            <span>Password</span>
+            <div className="auth-password-wrap">
+              <input className="auth-input" style={authStyles.input} type={showPassword ? "text" : "password"} placeholder="12+ chars, upper/lower/number/symbol" value={values.password} onChange={event => setValues({ ...values, password: event.target.value })} required />
+              <button type="button" className="auth-password-toggle" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "Hide passwords" : "Show passwords"}>{showPassword ? "Hide" : "Show"}</button>
+            </div>
+          </label>
+          <label className="auth-field">
+            <span>Confirm password</span>
+            <input className="auth-input" style={authStyles.input} type={showPassword ? "text" : "password"} placeholder="Repeat your password" value={values.confirm_password} onChange={event => setValues({ ...values, confirm_password: event.target.value })} required />
+          </label>
+          <button className="auth-submit" style={authStyles.button} disabled={busy}>{busy ? <><span className="auth-button-spinner" />Creating account...</> : "Create account"}</button>
       </form>
-      <button style={authStyles.link} onClick={onLogin}>Back to sign in</button>
+        <p className="auth-switch">Already have an account? <button style={authStyles.link} onClick={onLogin}>Sign in</button></p>
+      </div>
     </AuthLayout>
   );
 }
 
 function AuthenticatedShell() {
-  const { user, logout } = useAuth();
   return (
     <div style={{ minHeight: "100vh", background: "#0d0f14" }}>
-      <div style={{ position: "fixed", right: "16px", top: "12px", zIndex: 5, display: "flex", gap: "12px", alignItems: "center", color: "#94a3b8", font: "12px 'IBM Plex Mono', monospace" }}>
-        <span>{user.full_name}</span>
-        <button style={authStyles.link} onClick={logout}>Sign out</button>
-      </div>
       <ChatbotPage />
     </div>
   );
